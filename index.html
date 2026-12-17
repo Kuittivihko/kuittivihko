@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kuittivahti – Talouden Hallinta & Kuittiseuranta</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Siisti vierityspalkki taulukoille */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dropzone-active {
+            border-color: #0d9488 !important;
+            background-color: #f0fdfa !important;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Yläpalkki / Navigaatio -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">Kuittivahti</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Älykäs kuittiseuranta & vuosibudjetti</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Vuosivalitsin -->
+                <div class="flex items-center bg-slate-100 rounded-lg p-1">
+                    <label for="yearSelect" class="sr-only">Valitse vuosi</label>
+                    <select id="yearSelect" class="bg-transparent text-sm font-semibold text-slate-700 px-2 py-1 focus:outline-none cursor-pointer">
+                        <!-- Täytetään JS:llä -->
+                    </select>
+                </div>
+
+                <!-- Vie CSV -->
+                <button onclick="exportCSV()" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-2 rounded-lg text-sm font-medium transition shadow-sm" title="Lataa suomalaiseen Exceliin sopiva CSV">
+                    <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span class="hidden sm:inline">Vie CSV / Excel</span>
+                </button>
+
+                <!-- Lisää kuitti manuaalisesti -->
+                <button onclick="openAddModal()" class="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition shadow-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    <span>Lisää kuitti</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Pääsisältö -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Ilmoituslaatikko (Toast) -->
+        <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+        <!-- Yläosan Tunnuslukukortit (KPI) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 text-sm font-medium mb-2">
+                    <span>Vuoden kokonaiskulutus</span>
+                    <span class="p-2 rounded-lg bg-teal-50 text-teal-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900" id="kpiTotal">0,00 €</div>
+                <p class="text-xs text-slate-500 mt-1" id="kpiYearLabel">Vuosi 2026</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 text-sm font-medium mb-2">
+                    <span>Kuittien määrä</span>
+                    <span class="p-2 rounded-lg bg-slate-100 text-slate-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                    </span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900" id="kpiCount">0 kpl</div>
+                <p class="text-xs text-slate-500 mt-1" id="kpiItemCount">0 yksittäistä tuotetta</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 text-sm font-medium mb-2">
+                    <span>Keskikuitin koko</span>
+                    <span class="p-2 rounded-lg bg-sky-50 text-sky-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    </span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900" id="kpiAvg">0,00 €</div>
+                <p class="text-xs text-slate-500 mt-1">Keskimäärin per kauppareissu</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 text-sm font-medium mb-2">
+                    <span>Suurin kulukategoria</span>
+                    <span class="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
+                    </span>
+                </div>
+                <div class="text-2xl font-bold text-slate-900 truncate" id="kpiTopCat">-</div>
+                <p class="text-xs text-slate-500 mt-1" id="kpiTopCatSum">0,00 €</p>
+            </div>
+        </section>
+
+        <!-- Kuitin skannaus & Graafit rinnakkain isolla näytöllä -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Kuitin lataus ja Gemini-analyysi -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        Skannaa kuitti tekoälyllä
+                    </h2>
+                    <span class="text-xs font-medium bg-teal-50 text-teal-700 px-2.5 py-0.5 rounded-full">Gemini AI</span>
+                </div>
+
+                <!-- Pudotusalue -->
+                <div id="dropzone" class="flex-1 min-h-[210px] border-2 border-dashed border-slate-300 rounded-xl p-5 flex flex-col items-center justify-center text-center transition cursor-pointer hover:border-teal-500 hover:bg-slate-50 relative overflow-hidden">
+                    <input type="file" id="receiptFileInput" accept="image/*" capture="environment" class="absolute inset-0 opacity-0 cursor-pointer z-10">
+                    
+                    <div id="dropzonePrompt" class="space-y-2 pointer-events-none">
+                        <div class="w-12 h-12 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center mx-auto">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                        </div>
+                        <p class="text-sm font-semibold text-slate-800">Raahaa kuitin kuva tähän tai valitse</p>
+                        <p class="text-xs text-slate-500">Toimii myös suoraan puhelimen kameralla</p>
+                    </div>
+
+                    <!-- Esikatselukuva -->
+                    <div id="imagePreviewContainer" class="hidden w-full h-full flex flex-col items-center justify-center gap-3 z-20">
+                        <img id="imagePreview" src="" alt="Kuitin esikatselu" class="max-h-44 rounded-lg shadow-sm border border-slate-200 object-contain bg-slate-50">
+                    </div>
+                </div>
+
+                <!-- Toimintopainikkeet esikatselun alle -->
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <button id="analyzeBtn" onclick="analyzeReceiptWithGemini()" disabled class="flex-1 inline-flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm">
+                        <svg id="analyzeSpinner" class="hidden animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span id="analyzeBtnText">Lue kuitti tekoälyllä</span>
+                    </button>
+                    <button id="clearImageBtn" onclick="clearSelectedImage()" class="hidden px-3 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 text-sm font-medium transition">
+                        Tyhjennä
+                    </button>
+                </div>
+                <p id="analyzeStatus" class="text-xs text-slate-500 mt-2 text-center hidden"></p>
+            </div>
+
+            <!-- Visuaaliset graafit -->
+            <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-12 gap-4">
+                <!-- Pylväsdiagrammi: Kuukausittainen kulutus -->
+                <div class="md:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                    <h3 class="text-sm font-bold text-slate-900 mb-3">Kuukausittainen kulutus (€)</h3>
+                    <div class="relative flex-1 min-h-[220px] w-full">
+                        <canvas id="monthlyChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Donitsikaavio: Kategoriat -->
+                <div class="md:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                    <h3 class="text-sm font-bold text-slate-900 mb-3">Kulut kategorioittain</h3>
+                    <div class="relative flex-1 min-h-[220px] w-full flex items-center justify-center">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Suodattimet ja Ostostaulukko -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Taulukon yläpalkki -->
+            <div class="p-4 sm:p-5 border-b border-slate-200 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <!-- Näkymän vaihto: Kuitit / Kaikki tuotteet -->
+                    <div class="inline-flex bg-slate-100 p-1 rounded-xl self-start">
+                        <button id="tabReceipts" onclick="switchView('receipts')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-slate-900 shadow-sm">
+                            Kuitit
+                        </button>
+                        <button id="tabItems" onclick="switchView('items')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+                            Kaikki tuotteet
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button onclick="confirmClearDemo()" class="text-xs font-medium text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-3 py-1.5 rounded-lg transition">
+                            Tyhjennä kaikki tiedot
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Hakukenttä ja suodattimet -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                    <div class="sm:col-span-2 lg:col-span-2 relative">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        <input type="text" id="searchInput" oninput="renderAll()" placeholder="Hae kauppaa tai tuotetta..." class="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500">
+                    </div>
+
+                    <div>
+                        <select id="monthFilter" onchange="renderAll()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <option value="all">Kaikki kuukaudet</option>
+                            <option value="01">Tammikuu</option>
+                            <option value="02">Helmikuu</option>
+                            <option value="03">Maaliskuu</option>
+                            <option value="04">Huhtikuu</option>
+                            <option value="05">Toukokuu</option>
+                            <option value="06">Kesäkuu</option>
+                            <option value="07">Heinäkuu</option>
+                            <option value="08">Elokuu</option>
+                            <option value="09">Syyskuu</option>
+                            <option value="10">Lokakuu</option>
+                            <option value="11">Marraskuu</option>
+                            <option value="12">Joulukuu</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <select id="categoryFilter" onchange="renderAll()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <option value="all">Kaikki kategoriat</option>
+                            <option value="Ruoka & päivittäistavarat">Ruoka & päivittäistavarat</option>
+                            <option value="Juomat">Juomat</option>
+                            <option value="Kodintarvikkeet">Kodintarvikkeet</option>
+                            <option value="Hygienia & terveys">Hygienia & terveys</option>
+                            <option value="Elektroniikka">Elektroniikka</option>
+                            <option value="Työkalut">Työkalut</option>
+                            <option value="Harrastukset">Harrastukset</option>
+                            <option value="Vaatteet">Vaatteet</option>
+                            <option value="Autoilu">Autoilu</option>
+                            <option value="Muu">Muu</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Taulukkoalue -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead id="tableHead" class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                        <!-- Täytetään dynaamisesti -->
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100 text-sm text-slate-700">
+                        <!-- Täytetään dynaamisesti -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Tyhjä tila -->
+            <div id="emptyState" class="hidden py-12 px-4 text-center">
+                <p class="text-slate-500 font-medium">Ei näytettäviä tietoja valituilla suodattimilla.</p>
+                <p class="text-xs text-slate-400 mt-1">Kokeile vaihtaa hakuehtoja tai lisää uusi kuitti.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Kuitin tarkistus-, lisäys- ja muokkausmodaali -->
+    <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-in">
+            <!-- Otsikko -->
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                    <h3 id="modalTitle" class="text-lg font-bold text-slate-900">Tarkista ja tallenna kuitti</h3>
+                    <p class="text-xs text-slate-500">Voit muokata kaikkia tietoja vapaasti ennen tallennusta.</p>
+                </div>
+                <button onclick="closeModal()" class="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <!-- Lomake -->
+            <div class="p-6 overflow-y-auto space-y-5 flex-1">
+                <input type="hidden" id="editReceiptId">
+                
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Kauppa / Ostopaikka</label>
+                        <input type="text" id="modalStore" placeholder="esim. K-Citymarket" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Päivämäärä</label>
+                        <input type="date" id="modalDate" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Tuotelista -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-slate-700 uppercase tracking-wider">Ostetut tuotteet</label>
+                        <button type="button" onclick="addModalItemRow()" class="text-xs font-semibold text-teal-600 hover:text-teal-700 inline-flex items-center gap-1 bg-teal-50 px-2.5 py-1 rounded-lg transition">
+                            + Lisää rivi
+                        </button>
+                    </div>
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="hidden sm:grid sm:grid-cols-12 gap-2 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 border-b border-slate-200">
+                            <div class="col-span-4">Tuote</div>
+                            <div class="col-span-2">Määrä</div>
+                            <div class="col-span-2">Hinta (€)</div>
+                            <div class="col-span-3">Kategoria</div>
+                            <div class="col-span-1"></div>
+                        </div>
+                        <div id="modalItemsContainer" class="divide-y divide-slate-100 max-h-64 overflow-y-auto p-2 sm:p-0 space-y-2 sm:space-y-0">
+                            <!-- Rivit lisätään JS:llä -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Yhteenveto modaalissa -->
+                <div class="flex items-center justify-between bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <span class="text-sm font-medium text-slate-600">Kuitin laskettu kokonaissumma</span>
+                    <span id="modalTotalSum" class="text-xl font-bold text-slate-900">0,00 €</span>
+                </div>
+            </div>
+
+            <!-- Alatunniste -->
+            <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
+                <button onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200 rounded-xl transition">Peruuta</button>
+                <button onclick="saveReceiptFromModal()" class="px-5 py-2 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl shadow-sm transition">Tallenna raporttiin</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vahvistusmodaali tietojen tyhjennykseen (ei confirm()/alert()) -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 animate-fade-in">
+            <h3 class="text-lg font-bold text-slate-900 mb-2">Tyhjennetäänkö kaikki tiedot?</h3>
+            <p class="text-sm text-slate-600 mb-5">Tämä poistaa kaikki kuitit (myös demokuitit) selaimen muistista. Toimintoa ei voi perua.</p>
+            <div class="flex items-center justify-end gap-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-xl transition">Peruuta</button>
+                <button onclick="clearAllData()" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">Kyllä, tyhjennä</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- VAKIOT JA TILA ---
+        const STORAGE_KEY = 'kuittivahti_data_v2';
+        const CATEGORIES = [
+            'Ruoka & päivittäistavarat',
+            'Juomat',
+            'Kodintarvikkeet',
+            'Hygienia & terveys',
+            'Elektroniikka',
+            'Työkalut',
+            'Harrastukset',
+            'Vaatteet',
+            'Autoilu',
+            'Muu'
+        ];
+        const MONTH_NAMES = ['Tammi', 'Helmi', 'Maalis', 'Huhti', 'Touko', 'Kesä', 'Heinä', 'Elo', 'Syys', 'Loka', 'Marras', 'Joulu'];
+        const CATEGORY_COLORS = {
+            'Ruoka & päivittäistavarat': '#0d9488', // teal-600
+            'Juomat': '#06b6d4',                    // cyan-500
+            'Kodintarvikkeet': '#0284c7',           // sky-600
+            'Hygienia & terveys': '#10b981',        // emerald-500
+            'Elektroniikka': '#6366f1',             // indigo-500
+            'Työkalut': '#ea580c',                  // orange-600
+            'Harrastukset': '#ec4899',              // pink-500
+            'Vaatteet': '#8b5cf6',                  // violet-500
+            'Autoilu': '#f59e0b',                   // amber-500
+            'Muu': '#64748b'                        // slate-500
+        };
+
+        let receipts = [];
+        let currentView = 'receipts'; // 'receipts' | 'items'
+        let selectedYear = new Date().getFullYear().toString();
+        let selectedImageBase64 = null;
+        let selectedImageMime = null;
+        let monthlyChartInstance = null;
+        let categoryChartInstance = null;
+
+        // --- ALUSTUS ---
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            setupDropzone();
+            populateYearSelect();
+            renderAll();
+        });
+
+        // --- REALISTINEN DEMODATA ---
+        function getDemoReceipts() {
+            return [
+                {
+                    id: 'demo-1',
+                    store: 'K-Citymarket',
+                    date: '2026-01-14',
+                    items: [
+                        { name: 'Valio Kevytmaito 1L', qty: 2, price: 2.38, category: 'Juomat' },
+                        { name: 'Fazer Ruispuikulat', qty: 1, price: 2.49, category: 'Ruoka & päivittäistavarat' },
+                        { name: 'Kariniemen Kananpojan fileesuikale', qty: 1, price: 5.49, category: 'Ruoka & päivittäistavarat' },
+                        { name: 'Omo Color pesuneste', qty: 1, price: 7.95, category: 'Kodintarvikkeet' },
+                        { name: 'Pepsodent hammastahna', qty: 1, price: 2.89, category: 'Hygienia & terveys' }
+                    ]
+                },
+                {
+                    id: 'demo-2',
+                    store: 'Prisma',
+                    date: '2026-02-08',
+                    items: [
+                        { name: 'Kahvipaketti Juhla Mokka', qty: 2, price: 11.90, category: 'Juomat' },
+                        { name: 'WC-paperi Serla 16rl', qty: 1, price: 8.95, category: 'Kodintarvikkeet' },
+                        { name: 'USB-C Latauskaapeli 2m', qty: 1, price: 14.95, category: 'Elektroniikka' }
+                    ]
+                },
+                {
+                    id: 'demo-3',
+                    store: 'Motonet',
+                    date: '2026-03-21',
+                    items: [
+                        { name: 'Lasinpesuneste -20C 4L', qty: 1, price: 6.90, category: 'Autoilu' },
+                        { name: 'Hylsyavainsarja 1/4" 46-osaa', qty: 1, price: 34.90, category: 'Työkalut' },
+                        { name: 'Työkäsineet koko 10', qty: 1, price: 7.95, category: 'Työkalut' }
+                    ]
+                },
+                {
+                    id: 'demo-4',
+                    store: 'ABC Asema',
+                    date: '2026-04-12',
+                    items: [
+                        { name: 'E95 Bensiini 42L', qty: 1, price: 76.44, category: 'Autoilu' },
+                        { name: 'Kivennäisvesi 0,5L', qty: 1, price: 2.40, category: 'Juomat' }
+                    ]
+                },
+                {
+                    id: 'demo-5',
+                    store: 'S-Market',
+                    date: '2026-05-11',
+                    items: [
+                        { name: 'Kotimainen Kurkku', qty: 2, price: 3.10, category: 'Ruoka & päivittäistavarat' },
+                        { name: 'Tomaatti rasiassa', qty: 1, price: 2.95, category: 'Ruoka & päivittäistavarat' },
+                        { name: 'Juusto Oltermanni 900g', qty: 1, price: 6.79, category: 'Ruoka & päivittäistavarat' },
+                        { name: 'Suihkusaippua 400ml', qty: 1, price: 3.49, category: 'Hygienia & terveys' }
+                    ]
+                },
+                {
+                    id: 'demo-6',
+                    store: 'Intersport',
+                    date: '2026-08-03',
+                    items: [
+                        { name: 'Juoksusukat 3-pack', qty: 1, price: 12.90, category: 'Vaatteet' },
+                        { name: 'Tekninen treenipaita', qty: 1, price: 29.90, category: 'Vaatteet' },
+                        { name: 'Urheilujuomajauhe', qty: 1, price: 19.90, category: 'Harrastukset' }
+                    ]
+                },
+                {
+                    id: 'demo-7',
+                    store: 'Gigantti',
+                    date: '2026-10-19',
+                    items: [
+                        { name: 'Logitech langaton hiiri', qty: 1, price: 39.90, category: 'Elektroniikka' }
+                    ]
+                }
+            ];
+        }
+
+        function loadData() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                try {
+                    receipts = JSON.parse(raw);
+                } catch (e) {
+                    receipts = getDemoReceipts();
+                    saveData();
+                }
+            } else {
+                receipts = getDemoReceipts();
+                saveData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(receipts));
+        }
+
+        // --- APUFUNKTIOT ---
+        function formatEuro(num) {
+            return (Number(num) || 0).toLocaleString('fi-FI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+        }
+
+        function formatDateFi(isoDate) {
+            if (!isoDate) return '-';
+            const parts = isoDate.split('-');
+            if (parts.length !== 3) return isoDate;
+            return `${parts[2]}.${parts[1]}.${parts[0]}`;
+        }
+
+        function getReceiptTotal(r) {
+            return (r.items || []).reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const colors = {
+                success: 'bg-teal-700 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 animate-fade-in ${colors[type] || colors.info}`;
+            el.innerHTML = `<span>${message}</span>`;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.3s';
+                setTimeout(() => el.remove(), 300);
+            }, 3500);
+        }
+
+        function populateYearSelect() {
+            const select = document.getElementById('yearSelect');
+            const years = new Set(['2026', new Date().getFullYear().toString()]);
+            receipts.forEach(r => {
+                if (r.date && r.date.length >= 4) years.add(r.date.substring(0, 4));
+            });
+            const sortedYears = Array.from(years).sort((a, b) => b - a);
+            if (!sortedYears.includes(selectedYear)) {
+                selectedYear = sortedYears[0];
+            }
+            select.innerHTML = sortedYears.map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}</option>`).join('');
+            select.onchange = (e) => {
+                selectedYear = e.target.value;
+                renderAll();
+            };
+        }
+
+        // --- KUVAN LATAUS JA GEMINI API ---
+        function setupDropzone() {
+            const dropzone = document.getElementById('dropzone');
+            const fileInput = document.getElementById('receiptFileInput');
+
+            ['dragenter', 'dragover'].forEach(evt => {
+                dropzone.addEventListener(evt, e => {
+                    e.preventDefault();
+                    dropzone.classList.add('dropzone-active');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                dropzone.addEventListener(evt, e => {
+                    e.preventDefault();
+                    dropzone.classList.remove('dropzone-active');
+                });
+            });
+            dropzone.addEventListener('drop', e => {
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleFileSelection(e.dataTransfer.files[0]);
+                }
+            });
+            fileInput.addEventListener('change', e => {
+                if (e.target.files && e.target.files[0]) {
+                    handleFileSelection(e.target.files[0]);
+                }
+            });
+        }
+
+        function handleFileSelection(file) {
+            if (!file.type.startsWith('image/')) {
+                showToast('Valitse kuvatiedosto (JPG, PNG, jne.).', 'error');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const dataUrl = e.target.result;
+                selectedImageMime = file.type;
+                selectedImageBase64 = dataUrl.split(',')[1];
+                document.getElementById('imagePreview').src = dataUrl;
+                document.getElementById('dropzonePrompt').classList.add('hidden');
+                document.getElementById('imagePreviewContainer').classList.remove('hidden');
+                document.getElementById('analyzeBtn').disabled = false;
+                document.getElementById('clearImageBtn').classList.remove('hidden');
+                document.getElementById('analyzeStatus').classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearSelectedImage() {
+            selectedImageBase64 = null;
+            selectedImageMime = null;
+            document.getElementById('receiptFileInput').value = '';
+            document.getElementById('imagePreview').src = '';
+            document.getElementById('dropzonePrompt').classList.remove('hidden');
+            document.getElementById('imagePreviewContainer').classList.add('hidden');
+            document.getElementById('analyzeBtn').disabled = true;
+            document.getElementById('clearImageBtn').classList.add('hidden');
+            document.getElementById('analyzeStatus').classList.add('hidden');
+        }
+
+        async function analyzeReceiptWithGemini() {
+            if (!selectedImageBase64) return;
+
+            const btn = document.getElementById('analyzeBtn');
+            const spinner = document.getElementById('analyzeSpinner');
+            const btnText = document.getElementById('analyzeBtnText');
+            const status = document.getElementById('analyzeStatus');
+
+            btn.disabled = true;
+            spinner.classList.remove('hidden');
+            btnText.textContent = 'Analysoidaan kuittia...';
+            status.textContent = 'Tekoäly lukee kaupan, päivämäärän ja tuotteet kuitista...';
+            status.classList.remove('hidden');
+
+            const prompt = `Olet suomalainen kuittianalysaattori. Lue tästä kuitin kuvasta tiedot ja palauta ne JSON-muodossa.
+Päättele jokaiselle tuotteelle paras kategoria listasta: "Ruoka & päivittäistavarat", "Juomat", "Kodintarvikkeet", "Hygienia & terveys", "Elektroniikka", "Työkalut", "Harrastukset", "Vaatteet", "Autoilu", "Muu".
+Jos päivämäärä puuttuu tai on epäselvä, käytä tämän päivän päivämäärää muodossa YYYY-MM-DD.
+Tuotteen price on rivin kokonaishinta euroina (esim. 4.50).`;
+
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [
+                        { text: prompt },
+                        {
+                            inlineData: {
+                                mimeType: selectedImageMime || 'image/jpeg',
+                                data: selectedImageBase64
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            store: { type: 'STRING' },
+                            date: { type: 'STRING' },
+                            items: {
+                                type: 'ARRAY',
+                                items: {
+                                    type: 'OBJECT',
+                                    properties: {
+                                        name: { type: 'STRING' },
+                                        qty: { type: 'NUMBER' },
+                                        price: { type: 'NUMBER' },
+                                        category: { type: 'STRING' }
+                                    },
+                                    required: ['name', 'price', 'category']
+                                }
+                            }
+                        },
+                        required: ['store', 'date', 'items']
+                    }
+                }
+            };
+
+            const apiKey = ""; // Canvas tarjoaa avaimen automaattisesti ajon aikana
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    throw new Error(`Virhe API-kutsussa (${response.status})`);
+                }
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error('Tekoäly ei palauttanut tekstiä.');
+
+                const parsed = JSON.parse(text);
+                openModalWithData({
+                    id: '',
+                    store: parsed.store || 'Tuntematon kauppa',
+                    date: parsed.date || new Date().toISOString().split('T')[0],
+                    items: Array.isArray(parsed.items) && parsed.items.length > 0
+                        ? parsed.items.map(i => ({
+                            name: i.name || 'Tuote',
+                            qty: Number(i.qty) || 1,
+                            price: Number(i.price) || 0,
+                            category: CATEGORIES.includes(i.category) ? i.category : 'Muu'
+                        }))
+                        : [{ name: '', qty: 1, price: 0, category: 'Ruoka & päivittäistavarat' }]
+                }, 'Tarkista tekoälyn lukemat tiedot');
+                showToast('Kuitti luettu! Tarkista tiedot ja tallenna.', 'success');
+            } catch (err) {
+                showToast('Kuitin luku epäonnistui. Voit syöttää tiedot manuaalisesti.', 'error');
+                status.textContent = 'Huom: Gemini API -kutsu ei onnistunut tässä ympäristössä. Kokeile "Lisää kuitti" -painiketta.';
+            } finally {
+                btn.disabled = !selectedImageBase64;
+                spinner.classList.add('hidden');
+                btnText.textContent = 'Lue kuitti tekoälyllä';
+            }
+        }
+
+        // --- SUODATUS JA RENDERÖINTI ---
+        function getFilteredYearReceipts() {
+            const monthVal = document.getElementById('monthFilter').value;
+            const catVal = document.getElementById('categoryFilter').value;
+            const searchVal = document.getElementById('searchInput').value.trim().toLowerCase();
+
+            return receipts.filter(r => {
+                if (!r.date || !r.date.startsWith(selectedYear)) return false;
+                if (monthVal !== 'all' && r.date.substring(5, 7) !== monthVal) return false;
+                if (catVal !== 'all') {
+                    const hasCat = (r.items || []).some(i => i.category === catVal);
+                    if (!hasCat) return false;
+                }
+                if (searchVal) {
+                    const storeMatch = (r.store || '').toLowerCase().includes(searchVal);
+                    const itemMatch = (r.items || []).some(i => (i.name || '').toLowerCase().includes(searchVal));
+                    if (!storeMatch && !itemMatch) return false;
+                }
+                return true;
+            }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        }
+
+        function renderAll() {
+            const yearReceipts = receipts.filter(r => r.date && r.date.startsWith(selectedYear));
+            updateKPIs(yearReceipts);
+            updateCharts(yearReceipts);
+            renderTable(getFilteredYearReceipts());
+        }
+
+        function updateKPIs(yearReceipts) {
+            let totalSum = 0;
+            let totalItems = 0;
+            const catSums = {};
+
+            yearReceipts.forEach(r => {
+                (r.items || []).forEach(item => {
+                    const p = Number(item.price) || 0;
+                    totalSum += p;
+                    totalItems++;
+                    const c = item.category || 'Muu';
+                    catSums[c] = (catSums[c] || 0) + p;
+                });
+            });
+
+            const avg = yearReceipts.length > 0 ? totalSum / yearReceipts.length : 0;
+            let topCat = '-';
+            let topCatSum = 0;
+            Object.entries(catSums).forEach(([cat, val]) => {
+                if (val > topCatSum) {
+                    topCat = cat;
+                    topCatSum = val;
+                }
+            });
+
+            document.getElementById('kpiTotal').textContent = formatEuro(totalSum);
+            document.getElementById('kpiYearLabel').textContent = `Vuosi ${selectedYear}`;
+            document.getElementById('kpiCount').textContent = `${yearReceipts.length} kpl`;
+            document.getElementById('kpiItemCount').textContent = `${totalItems} yksittäistä tuotetta`;
+            document.getElementById('kpiAvg').textContent = formatEuro(avg);
+            document.getElementById('kpiTopCat').textContent = topCat;
+            document.getElementById('kpiTopCatSum').textContent = topCat !== '-' ? formatEuro(topCatSum) : '0,00 €';
+        }
+
+        function updateCharts(yearReceipts) {
+            const monthlyTotals = new Array(12).fill(0);
+            const catSums = {};
+
+            yearReceipts.forEach(r => {
+                const mIdx = parseInt(r.date.substring(5, 7), 10) - 1;
+                (r.items || []).forEach(item => {
+                    const p = Number(item.price) || 0;
+                    if (mIdx >= 0 && mIdx < 12) monthlyTotals[mIdx] += p;
+                    const c = item.category || 'Muu';
+                    catSums[c] = (catSums[c] || 0) + p;
+                });
+            });
+
+            // Kuukausikaavio
+            const ctxM = document.getElementById('monthlyChart').getContext('2d');
+            if (monthlyChartInstance) monthlyChartInstance.destroy();
+            monthlyChartInstance = new Chart(ctxM, {
+                type: 'bar',
+                data: {
+                    labels: MONTH_NAMES,
+                    datasets: [{
+                        label: 'Kulutus (€)',
+                        data: monthlyTotals.map(v => Number(v.toFixed(2))),
+                        backgroundColor: '#0d9488',
+                        borderRadius: 6,
+                        maxBarThickness: 28
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { callback: v => v + ' €', font: { size: 11 } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+
+            // Kategoriakaavio
+            const catLabels = Object.keys(catSums);
+            const catData = catLabels.map(k => Number(catSums[k].toFixed(2)));
+            const catColors = catLabels.map(k => CATEGORY_COLORS[k] || '#64748b');
+
+            const ctxC = document.getElementById('categoryChart').getContext('2d');
+            if (categoryChartInstance) categoryChartInstance.destroy();
+            categoryChartInstance = new Chart(ctxC, {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels.length ? catLabels : ['Ei dataa'],
+                    datasets: [{
+                        data: catData.length ? catData : [1],
+                        backgroundColor: catColors.length ? catColors : ['#e2e8f0'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 10, padding: 10, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function switchView(view) {
+            currentView = view;
+            const btnR = document.getElementById('tabReceipts');
+            const btnI = document.getElementById('tabItems');
+            if (view === 'receipts') {
+                btnR.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-slate-900 shadow-sm';
+                btnI.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+            } else {
+                btnI.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition bg-white text-slate-900 shadow-sm';
+                btnR.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+            }
+            renderAll();
+        }
+
+        function renderTable(filteredReceipts) {
+            const thead = document.getElementById('tableHead');
+            const tbody = document.getElementById('tableBody');
+            const emptyState = document.getElementById('emptyState');
+            const catVal = document.getElementById('categoryFilter').value;
+            const searchVal = document.getElementById('searchInput').value.trim().toLowerCase();
+
+            if (currentView === 'receipts') {
+                thead.innerHTML = `
+                    <tr>
+                        <th class="px-5 py-3">Päivämäärä</th>
+                        <th class="px-5 py-3">Kauppa</th>
+                        <th class="px-5 py-3">Tuotteita</th>
+                        <th class="px-5 py-3 text-right">Summa</th>
+                        <th class="px-5 py-3 text-right">Toiminnot</th>
+                    </tr>
+                `;
+                if (filteredReceipts.length === 0) {
+                    tbody.innerHTML = '';
+                    emptyState.classList.remove('hidden');
+                    return;
+                }
+                emptyState.classList.add('hidden');
+                tbody.innerHTML = filteredReceipts.map(r => `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="px-5 py-3.5 whitespace-nowrap font-medium text-slate-900">${formatDateFi(r.date)}</td>
+                        <td class="px-5 py-3.5 font-semibold text-slate-800">${escapeHtml(r.store)}</td>
+                        <td class="px-5 py-3.5 text-slate-500">${(r.items || []).length} kpl</td>
+                        <td class="px-5 py-3.5 text-right font-bold text-slate-900 whitespace-nowrap">${formatEuro(getReceiptTotal(r))}</td>
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
+                            <button onclick="editReceipt('${r.id}')" class="text-xs font-semibold text-teal-600 hover:text-teal-800 transition">Muokkaa</button>
+                            <button onclick="deleteReceipt('${r.id}')" class="text-xs font-semibold text-rose-600 hover:text-rose-800 transition">Poista</button>
+                        </td>
+                    </tr>
+                `).join('');
+            } else {
+                thead.innerHTML = `
+                    <tr>
+                        <th class="px-5 py-3">Päivämäärä</th>
+                        <th class="px-5 py-3">Kauppa</th>
+                        <th class="px-5 py-3">Tuote</th>
+                        <th class="px-5 py-3">Kategoria</th>
+                        <th class="px-5 py-3 text-right">Määrä</th>
+                        <th class="px-5 py-3 text-right">Hinta</th>
+                    </tr>
+                `;
+                const rows = [];
+                filteredReceipts.forEach(r => {
+                    (r.items || []).forEach(item => {
+                        if (catVal !== 'all' && item.category !== catVal) return;
+                        if (searchVal && !(r.store || '').toLowerCase().includes(searchVal) && !(item.name || '').toLowerCase().includes(searchVal)) return;
+                        rows.push({ date: r.date, store: r.store, ...item });
+                    });
+                });
+                if (rows.length === 0) {
+                    tbody.innerHTML = '';
+                    emptyState.classList.remove('hidden');
+                    return;
+                }
+                emptyState.classList.add('hidden');
+                tbody.innerHTML = rows.map(row => {
+                    const color = CATEGORY_COLORS[row.category] || '#64748b';
+                    return `
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="px-5 py-3 whitespace-nowrap text-slate-600">${formatDateFi(row.date)}</td>
+                            <td class="px-5 py-3 whitespace-nowrap font-medium text-slate-800">${escapeHtml(row.store)}</td>
+                            <td class="px-5 py-3 text-slate-900 font-medium">${escapeHtml(row.name)}</td>
+                            <td class="px-5 py-3 whitespace-nowrap">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-white" style="background-color: ${color}">
+                                    ${escapeHtml(row.category)}
+                                </span>
+                            </td>
+                            <td class="px-5 py-3 text-right text-slate-600">${row.qty || 1}</td>
+                            <td class="px-5 py-3 text-right font-semibold text-slate-900 whitespace-nowrap">${formatEuro(row.price)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+        }
+
+        // --- MODAALI: LISÄYS & MUOKKAUS ---
+        function openAddModal() {
+            openModalWithData({
+                id: '',
+                store: '',
+                date: new Date().toISOString().split('T')[0],
+                items: [{ name: '', qty: 1, price: '', category: 'Ruoka & päivittäistavarat' }]
+            }, 'Lisää uusi kuitti');
+        }
+
+        function editReceipt(id) {
+            const r = receipts.find(x => x.id === id);
+            if (!r) return;
+            openModalWithData(JSON.parse(JSON.stringify(r)), 'Muokkaa kuittia');
+        }
+
+        function openModalWithData(data, title) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('editReceiptId').value = data.id || '';
+            document.getElementById('modalStore').value = data.store || '';
+            document.getElementById('modalDate').value = data.date || new Date().toISOString().split('T')[0];
+            const container = document.getElementById('modalItemsContainer');
+            container.innerHTML = '';
+            (data.items || []).forEach(item => addModalItemRow(item));
+            updateModalTotal();
+            document.getElementById('receiptModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('receiptModal').classList.add('hidden');
+        }
+
+        function addModalItemRow(item = { name: '', qty: 1, price: '', category: 'Ruoka & päivittäistavarat' }) {
+            const container = document.getElementById('modalItemsContainer');
+            const row = document.createElement('div');
+            row.className = 'modal-item-row grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 sm:px-3 sm:py-2 bg-white rounded-lg sm:rounded-none border sm:border-0 border-slate-200 items-center';
+            const catOptions = CATEGORIES.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('');
+            row.innerHTML = `
+                <div class="sm:col-span-4">
+                    <input type="text" placeholder="Tuotteen nimi" value="${escapeHtml(item.name)}" class="item-name w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500">
+                </div>
+                <div class="sm:col-span-2">
+                    <input type="number" step="0.1" min="0" placeholder="Määrä" value="${item.qty ?? 1}" class="item-qty w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500">
+                </div>
+                <div class="sm:col-span-2">
+                    <input type="number" step="0.01" min="0" placeholder="Hinta €" value="${item.price ?? ''}" oninput="updateModalTotal()" class="item-price w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500">
+                </div>
+                <div class="sm:col-span-3">
+                    <select class="item-cat w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">${catOptions}</select>
+                </div>
+                <div class="sm:col-span-1 flex justify-end">
+                    <button type="button" onclick="this.closest('.modal-item-row').remove(); updateModalTotal();" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition" title="Poista rivi">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                </div>
+            `;
+            container.appendChild(row);
+        }
+
+        function updateModalTotal() {
+            let sum = 0;
+            document.querySelectorAll('#modalItemsContainer .item-price').forEach(input => {
+                sum += parseFloat(input.value) || 0;
+            });
+            document.getElementById('modalTotalSum').textContent = formatEuro(sum);
+        }
+
+        function saveReceiptFromModal() {
+            const id = document.getElementById('editReceiptId').value;
+            const store = document.getElementById('modalStore').value.trim() || 'Nimetön kauppa';
+            const date = document.getElementById('modalDate').value || new Date().toISOString().split('T')[0];
+
+            const items = [];
+            document.querySelectorAll('#modalItemsContainer .modal-item-row').forEach(row => {
+                const name = row.querySelector('.item-name').value.trim();
+                const qty = parseFloat(row.querySelector('.item-qty').value) || 1;
+                const price = parseFloat(row.querySelector('.item-price').value) || 0;
+                const category = row.querySelector('.item-cat').value || 'Muu';
+                if (name || price > 0) {
+                    items.push({ name: name || 'Tuote', qty, price, category });
+                }
+            });
+
+            if (items.length === 0) {
+                showToast('Lisää kuittiin vähintään yksi tuote.', 'error');
+                return;
+            }
+
+            if (id) {
+                const idx = receipts.findIndex(x => x.id === id);
+                if (idx !== -1) receipts[idx] = { id, store, date, items };
+                showToast('Kuitti päivitetty.', 'success');
+            } else {
+                receipts.push({ id: 'r-' + Date.now(), store, date, items });
+                showToast('Kuitti tallennettu vuosiraporttiin!', 'success');
+                clearSelectedImage();
+            }
+
+            saveData();
+            populateYearSelect();
+            renderAll();
+            closeModal();
+        }
+
+        function deleteReceipt(id) {
+            receipts = receipts.filter(r => r.id !== id);
+            saveData();
+            renderAll();
+            showToast('Kuitti poistettu.', 'info');
+        }
+
+        function confirmClearDemo() {
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        function clearAllData() {
+            receipts = [];
+            saveData();
+            closeConfirmModal();
+            renderAll();
+            showToast('Kaikki tiedot tyhjennetty.', 'info');
+        }
+
+        // --- CSV / EXCEL VIENTI (UTF-8 BOM + puolipiste-erotin) ---
+        function exportCSV() {
+            const yearReceipts = receipts.filter(r => r.date && r.date.startsWith(selectedYear));
+            if (yearReceipts.length === 0) {
+                showToast('Ei vietävää dataa tälle vuodelle.', 'error');
+                return;
+            }
+
+            let csv = '\uFEFF'; // UTF-8 BOM ääkkösiä varten Excelissä
+            if (currentView === 'receipts') {
+                csv += 'Päivämäärä;Kauppa;Tuotteita;Kokonaissumma (€)\n';
+                yearReceipts.forEach(r => {
+                    const sum = getReceiptTotal(r).toFixed(2).replace('.', ',');
+                    csv += `${formatDateFi(r.date)};${r.store};${(r.items || []).length};${sum}\n`;
+                });
+            } else {
+                csv += 'Päivämäärä;Kauppa;Tuote;Kategoria;Määrä;Hinta (€)\n';
+                yearReceipts.forEach(r => {
+                    (r.items || []).forEach(item => {
+                        const price = (Number(item.price) || 0).toFixed(2).replace('.', ',');
+                        csv += `${formatDateFi(r.date)};${r.store};${item.name};${item.category};${item.qty || 1};${price}\n`;
+                    });
+                });
+            }
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `kuittivahti_${selectedYear}_${currentView}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('CSV-tiedosto ladattu!', 'success');
+        }
+    </script>
+</body>
+</html>
